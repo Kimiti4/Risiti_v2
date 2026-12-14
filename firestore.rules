@@ -1,0 +1,180 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidShopProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 80 &&
+             data.place is string && data.place.size() <= 60 &&
+             data.currency is string && data.currency.size() == 3 &&
+             data.nextReceiptNo is int && data.nextReceiptNo >= 1 && data.nextReceiptNo <= 10000000 &&
+             (!('quickItems' in data) || (data.quickItems is list && data.quickItems.size() <= 12 && (data.quickItems.size() == 0 || data.quickItems[0] is string))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLedgerEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.kind in ['sale', 'expense', 'payment_in'] &&
+             data.amountMinor is int && data.amountMinor > 0 && data.amountMinor <= 100000000000 &&
+             data.currency is string && data.currency.size() == 3 &&
+             data.paymentMethod in ['mpesa', 'cash', 'credit', 'bank', 'other'] &&
+             (!('customerName' in data) || (data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80)) &&
+             data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 200 &&
+             data.lines is list && data.lines.size() <= 20 && (data.lines.size() == 0 || data.lines[0] is string) &&
+             data.sourceText is string && data.sourceText.size() >= 1 && data.sourceText.size() <= 500 &&
+             data.receiptNo is int && data.receiptNo >= 1 && data.receiptNo <= 10000000 &&
+             (!('reversesId' in data) || isValidId(data.reversesId)) &&
+             (!('reversedByEntryId' in data) || isValidId(data.reversedByEntryId)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.sender in ['user', 'bot'] &&
+             data.inputType in ['text', 'voice', 'image'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+             (!('linkedEntryId' in data) || isValidId(data.linkedEntryId)) &&
+             (!('receiptNo' in data) || (data.receiptNo is int && data.receiptNo >= 1 && data.receiptNo <= 10000000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCustomerContact(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.customerKey is string && data.customerKey.size() >= 1 && data.customerKey.size() <= 80 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+             data.phoneNumber is string && data.phoneNumber.size() >= 6 && data.phoneNumber.size() <= 24 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'shopName', 'place', 'currency', 'nextReceiptNo', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'shopName', 'place', 'currency', 'nextReceiptNo', 'quickItems', 'createdAt', 'updatedAt']) &&
+                       isValidShopProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidShopProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'place', 'currency', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['nextReceiptNo', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['quickItems', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'place', 'currency', 'nextReceiptNo', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /entries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll(['userId', 'kind', 'amountMinor', 'currency', 'paymentMethod', 'itemsSummary', 'lines', 'sourceText', 'receiptNo', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'kind', 'amountMinor', 'currency', 'paymentMethod', 'customerName', 'itemsSummary', 'lines', 'sourceText', 'receiptNo', 'reversesId', 'reversedByEntryId', 'createdAt', 'updatedAt']) &&
+                         isValidLedgerEntry(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(entryId) &&
+                         isValidLedgerEntry(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().receiptNo == existing().receiptNo &&
+                         (
+                           // Action: Edit entry details
+                           incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'amountMinor', 'paymentMethod', 'customerName', 'itemsSummary', 'lines', 'updatedAt']) ||
+                           // Action: Mark credit sale as paid
+                           incoming().diff(existing()).affectedKeys().hasOnly(['paymentMethod', 'updatedAt']) ||
+                           // Action: Link reversal entry
+                           (!('reversedByEntryId' in existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['reversedByEntryId', 'updatedAt']))
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+      }
+
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['userId', 'sender', 'inputType', 'text', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'sender', 'inputType', 'text', 'linkedEntryId', 'receiptNo', 'createdAt', 'updatedAt']) &&
+                         isValidChatMessage(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(messageId) &&
+                         isValidChatMessage(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['text', 'linkedEntryId', 'receiptNo', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(customerId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(customerId) &&
+                         incoming().keys().hasAll(['userId', 'customerKey', 'customerName', 'phoneNumber', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'customerKey', 'customerName', 'phoneNumber', 'createdAt', 'updatedAt']) &&
+                         isValidCustomerContact(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(customerId) &&
+                         isValidCustomerContact(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['customerKey', 'customerName', 'phoneNumber', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(customerId);
+      }
+    }
+  }
+}

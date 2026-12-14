@@ -1,0 +1,210 @@
+{
+  "entities": {
+    "ShopProfile": {
+      "title": "ShopProfile",
+      "description": "Shopkeeper business profile and receipt counter stored at /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the shop owner."
+        },
+        "shopName": {
+          "type": "string",
+          "description": "Display name of the shop printed on receipts."
+        },
+        "place": {
+          "type": "string",
+          "description": "Shop location or market name."
+        },
+        "currency": {
+          "type": "string",
+          "description": "3-letter ISO currency code (e.g. KES, USD, TZS, UGX)."
+        },
+        "nextReceiptNo": {
+          "type": "integer",
+          "description": "Next sequential receipt number."
+        },
+        "quickItems": {
+          "type": "array",
+          "description": "Bounded list of up to 12 pinned quick-sell item shortcuts."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "shopName", "place", "currency", "nextReceiptNo", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Append-only shop ledger entry (sale, expense, payment_in, or reversal) stored at /users/{userId}/entries/{entryId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the shop owner."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["sale", "expense", "payment_in"],
+          "description": "Entry classification."
+        },
+        "amountMinor": {
+          "type": "integer",
+          "description": "Positive amount in minor currency units (cents)."
+        },
+        "currency": {
+          "type": "string",
+          "description": "3-letter currency code."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["mpesa", "cash", "credit", "bank", "other"],
+          "description": "Payment channel or credit status."
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Optional customer or supplier name."
+        },
+        "itemsSummary": {
+          "type": "string",
+          "description": "Short human-readable summary of items or purpose."
+        },
+        "lines": {
+          "type": "array",
+          "description": "Bounded list of formatted receipt line descriptions."
+        },
+        "sourceText": {
+          "type": "string",
+          "description": "Original typed text, voice transcript, or receipt OCR summary."
+        },
+        "receiptNo": {
+          "type": "integer",
+          "description": "Sequential receipt number assigned by the shop."
+        },
+        "reversesId": {
+          "type": "string",
+          "description": "Optional ID of an earlier entry reversed by this entry."
+        },
+        "reversedByEntryId": {
+          "type": "string",
+          "description": "Optional ID of the reversal entry that voided this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "kind", "amountMinor", "currency", "paymentMethod", "itemsSummary", "lines", "sourceText", "receiptNo", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "WhatsApp-style assistant conversation message stored at /users/{userId}/messages/{messageId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the shop owner."
+        },
+        "sender": {
+          "type": "string",
+          "enum": ["user", "bot"],
+          "description": "Message author role."
+        },
+        "inputType": {
+          "type": "string",
+          "enum": ["text", "voice", "image"],
+          "description": "Modality used for the message."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body or transcript."
+        },
+        "linkedEntryId": {
+          "type": "string",
+          "description": "Optional ID of the LedgerEntry associated with this receipt reply."
+        },
+        "receiptNo": {
+          "type": "integer",
+          "description": "Optional receipt number for quick card preview."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "sender", "inputType", "text", "createdAt", "updatedAt"]
+    },
+    "CustomerContact": {
+      "title": "CustomerContact",
+      "description": "Optional customer WhatsApp phone number stored at /users/{userId}/customers/{customerId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the shop owner."
+        },
+        "customerKey": {
+          "type": "string",
+          "description": "Lowercase trimmed customer name used to match ledger entries."
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Display name of the customer."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Customer WhatsApp phone number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "customerKey", "customerName", "phoneNumber", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/ShopProfile" },
+      "description": "Owner shop configuration and sequential receipt counter."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "User-scoped ledger entries for sales, expenses, credit payments, and reversals."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User-scoped WhatsApp-style bookkeeping chat history."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerContact" },
+      "description": "User-scoped customer WhatsApp phone numbers for direct reminders and receipts."
+    }
+  }
+}

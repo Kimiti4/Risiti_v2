@@ -1,0 +1,6 @@
+{
+  "name": "Risiti",
+  "description": "Bookkeeping assistant for small shops that turns voice notes or text into structured sales, expenses, receipts, and month-end summaries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
